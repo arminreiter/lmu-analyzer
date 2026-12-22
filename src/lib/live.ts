@@ -286,7 +286,7 @@ export async function toggleOverlay(): Promise<void> {
 }
 
 /**
- * Timing-screen color for a sector or lap (F1/WEC semantics, see CLAUDE.md):
+ * Timing-screen color for a sector or lap (F1/WEC semantics, see AGENTS.md):
  * purple beats my all-time best (improves the theoretical best), green is a session best, yellow is slower.
  */
 export function timingClass(t: number | null, allTimeBest: number | null, sessionBest: number | null, record = 'text-racing-purple'): string {
