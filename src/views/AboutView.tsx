@@ -38,14 +38,14 @@ export function AboutView() {
               <Shield className="w-5 h-5 text-racing-green shrink-0 mt-0.5" />
               <div>
                 <p className="text-white font-medium">100% client-side</p>
-                <p className="text-racing-muted mt-0.5">Everything runs in your browser. No server, no database, no API calls. Your data never leaves your machine.</p>
+                <p className="text-racing-muted mt-0.5">Everything runs in your browser. No server, no database. Your race data never leaves your machine; the only outside data loaded is ohne_speed's benchmark times, from Google Sheets.</p>
               </div>
             </div>
             <div className="flex gap-3">
               <Cpu className="w-5 h-5 text-racing-green shrink-0 mt-0.5" />
               <div>
                 <p className="text-white font-medium">No tracking or analytics</p>
-                <p className="text-racing-muted mt-0.5">No cookies, no telemetry, no third-party scripts. Zero data is transmitted anywhere.</p>
+                <p className="text-racing-muted mt-0.5">No cookies, no telemetry, no third-party scripts. None of your race data is transmitted anywhere.</p>
               </div>
             </div>
             <div className="flex gap-3">

@@ -2,9 +2,9 @@ import type { CarClass } from './types';
 
 export function formatLapTime(seconds: number | null): string {
   if (seconds === null || seconds <= 0) return '--:--.---';
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  const secsStr = secs.toFixed(3).padStart(6, '0');
+  const ms = Math.round(seconds * 1000); // round first, or 119.9996 becomes 1:60.000
+  const mins = Math.floor(ms / 60_000);
+  const secsStr = ((ms % 60_000) / 1000).toFixed(3).padStart(6, '0');
   return mins > 0 ? `${mins}:${secsStr}` : secsStr;
 }
 

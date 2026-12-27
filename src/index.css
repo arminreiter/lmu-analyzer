@@ -39,21 +39,21 @@
   font-style: normal;
   font-weight: 400 900;
   font-display: swap;
-  src: url('https://fonts.gstatic.com/s/orbitron/v31/yMJMMIlzdpvBhQQL_SC3X9yhF25-T1nyGy6xpmIyXjU1pg.woff2') format('woff2');
+  src: url('./assets/fonts/orbitron.woff2') format('woff2');
 }
 @font-face {
   font-family: 'Geist';
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('https://fonts.gstatic.com/s/geist/v1/gyBhhwUxId8gMGYQMKR3pzfaWI_RnOA4nZMES0Sz.woff2') format('woff2');
+  src: url('./assets/fonts/geist.woff2') format('woff2');
 }
 @font-face {
   font-family: 'Geist Mono';
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('https://fonts.gstatic.com/s/geistmono/v1/or3yQ6H-1_WzNnHRif6iculjHNmfF_ScdoEB.woff2') format('woff2');
+  src: url('./assets/fonts/geist-mono.woff2') format('woff2');
 }
 
 /* Light theme overrides */

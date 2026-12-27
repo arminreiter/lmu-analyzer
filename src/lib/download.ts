@@ -9,6 +9,14 @@ export function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** One CSV cell; text that Excel would run as a formula (player names are free text) gets a leading ' */
+export function csvCell(val: string | number | null): string {
+  if (val === null) return '';
+  let str = String(val);
+  if (/^[=+\-@]/.test(str) && isNaN(Number(str))) str = `'${str}`;
+  return /[,"\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
 /** gzip-compress bytes or text with the browser's native CompressionStream */
 export async function compress(data: string, format: CompressionFormat = 'gzip'): Promise<Uint8Array> {
   const stream = new Blob([data]).stream().pipeThrough(new CompressionStream(format));

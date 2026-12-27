@@ -3,6 +3,18 @@ import type { RaceFile, PersonalBest, DriverSummary, DriverResult, LapData, Sess
 /** Car classes ordered by speed (fastest first) */
 export const CLASS_SPEED_ORDER: CarClass[] = ['Hyper', 'LMP2-WEC', 'LMP2-ELMS', 'LMP3', 'GTE', 'GT3'];
 
+/** Classes to offer in the filter: a class this app doesn't know yet (LMU adds some) parses as 'Unknown' */
+export function availableClasses(files: RaceFile[]): CarClass[] {
+  const hasUnknown = files.some(f => f.sessions.some(s => s.drivers.some(d => d.carClass === 'Unknown')));
+  return hasUnknown ? [...CLASS_SPEED_ORDER, 'Unknown'] : CLASS_SPEED_ORDER;
+}
+
+/** Saved class filter, cut to what's available. Every known class selected means "no filter", so it takes in 'Unknown' too */
+export function restoreClasses(saved: CarClass[], available: CarClass[]): CarClass[] {
+  const valid = saved.filter(c => available.includes(c));
+  return valid.length === 0 || CLASS_SPEED_ORDER.every(c => valid.includes(c)) ? available : valid;
+}
+
 /** True when a finish status indicates the driver did not finish normally */
 export function isDnf(finishStatus: string): boolean {
   return finishStatus !== '' && finishStatus !== 'Finished Normally' && finishStatus !== 'None';
@@ -17,7 +29,11 @@ export function isValidLap(lap: LapData): lap is LapData & { lapTime: number } {
 // Session deduplication / merging
 // ---------------------------------------------------------------------------
 
-function mergeDriverResult(entries: DriverResult[]): DriverResult {
+function mergeDriverResult(fragments: DriverResult[]): DriverResult {
+  // The same file imported twice under two names: keep one copy, with its <Swap> list
+  const entries = [...new Map(fragments.map(e => [JSON.stringify(e), e])).values()];
+  if (entries.length === 1) return entries[0];
+
   // Pick the entry with the best finish as the base for metadata
   const sorted = [...entries].sort((a, b) => {
     const aOk = !isDnf(a.finishStatus);
@@ -34,15 +50,23 @@ function mergeDriverResult(entries: DriverResult[]): DriverResult {
   // are detected rather than deduplicating by lap number.
   const allLaps: LapData[] = [];
   let nextNum = 0;
+  let repeated = 0;
+  const seen = new Set<string>();
   for (const entry of entries) {
     for (const lap of entry.laps) {
+      // Fragments can overlap: a timed lap with the same start and time is the same lap
+      if (isValidLap(lap)) {
+        const key = `${lap.elapsedTime}|${lap.lapTime}`;
+        if (seen.has(key)) { repeated++; continue; }
+        seen.add(key);
+      }
       const num = lap.num <= nextNum ? nextNum + 1 : lap.num;
       allLaps.push(num === lap.num ? lap : { ...lap, num });
       nextNum = num;
     }
   }
   base.laps = allLaps;
-  base.totalLaps = entries.reduce((sum, e) => sum + e.totalLaps, 0);
+  base.totalLaps = entries.reduce((sum, e) => sum + e.totalLaps, 0) - repeated;
 
   // Recalculate best lap from merged data
   let best: number | null = null;
@@ -262,8 +286,8 @@ export function getTireWearPerLap(laps: LapData[]): number | null {
   return deltas.reduce((a, b) => a + b, 0) / deltas.length;
 }
 
-export function isDriverIncident(incident: { driver1: string; description: string }, driverName: string): boolean {
-  return incident.driver1 === driverName || incident.description.includes(driverName);
+export function isDriverIncident(incident: { driver1: string; driver2: string | null }, names: Set<string>): boolean {
+  return names.has(incident.driver1) || (incident.driver2 !== null && names.has(incident.driver2));
 }
 
 
@@ -632,7 +656,6 @@ export interface OverviewStats {
 
 export function getOverviewStats(files: RaceFile[], driverNames: string | string[]): OverviewStats {
   const nameSet = toNameSet(driverNames);
-  const names = [...nameSet]; // hoisted — avoids re-spreading the set per incident
   let totalSessions = 0;
   let totalLaps = 0;
   let totalRaces = 0;
@@ -671,9 +694,7 @@ export function getOverviewStats(files: RaceFile[], driverNames: string | string
 
     // Session-wide counts already cover every selected driver — count once per session
     if (isNewSession) {
-      totalIncidents += session.incidents.filter(
-        i => nameSet.has(i.driver1) || names.some(n => i.description.includes(n))
-      ).length;
+      totalIncidents += session.incidents.filter(i => isDriverIncident(i, nameSet)).length;
       const driverPenalties = session.penalties.filter(p => nameSet.has(p.driver));
       totalPenalties += driverPenalties.length;
       for (const pen of driverPenalties) {

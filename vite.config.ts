@@ -13,7 +13,7 @@ export default defineConfig({
     VitePWA({
       // Tauri sets TAURI_ENV_* during its build; the desktop app updates via its own updater, not a service worker
       disable: !!process.env.TAURI_ENV_PLATFORM,
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'apple-touch-icon.svg'],
       manifest: {
         name: 'LMU Analyzer',
@@ -45,8 +45,6 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        skipWaiting: true,
-        clientsClaim: true,
         navigateFallback: 'index.html',
       },
     }),

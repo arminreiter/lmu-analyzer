@@ -1,16 +1,20 @@
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
 use tauri::{Emitter, Manager, State};
 
 const STEAM_ROOT: &str = r"C:\Program Files (x86)\Steam";
 const RESULTS_SUBDIR: &str = r"steamapps\common\Le Mans Ultimate\UserData\Log\Results";
 
-/// Reads every `*.xml` in `dir` and returns `(file name, contents)` pairs.
+/// Reads every `*.xml` in `dir` and returns `(file name, stamp, contents)`. The stamp is modified time and size;
+/// contents are left out when it equals the one in `known`, so a refresh only reads what changed.
 /// Unreadable files are skipped; the frontend reports parse failures itself.
-#[tauri::command]
-fn read_results(dir: String) -> Result<Vec<(String, String)>, String> {
+/// `async`: hundreds of 4 MB files would freeze the window on the main thread.
+#[tauri::command(async)]
+fn read_results(dir: String, known: HashMap<String, String>) -> Result<Vec<(String, String, Option<String>)>, String> {
   let entries = fs::read_dir(&dir).map_err(|e| format!("{dir}: {e}"))?;
   Ok(
     entries
@@ -20,9 +24,15 @@ fn read_results(dir: String) -> Result<Vec<(String, String)>, String> {
         if !name.ends_with(".xml") {
           return None;
         }
+        let meta = fs::metadata(entry.path()).ok()?;
+        let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis();
+        let stamp = format!("{modified}:{}", meta.len());
+        if known.get(&name) == Some(&stamp) {
+          return Some((name, stamp, None));
+        }
         // ponytail: lossy UTF-8 — LMU writes UTF-8, a stray byte shouldn't drop the whole file
         let bytes = fs::read(entry.path()).ok()?;
-        Some((name, String::from_utf8_lossy(&bytes).into_owned()))
+        Some((name, stamp, Some(String::from_utf8_lossy(&bytes).into_owned())))
       })
       .collect(),
   )
@@ -120,15 +130,25 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+  use std::collections::HashMap;
+
   #[test]
-  fn reads_only_xml() {
+  fn reads_only_new_or_changed_xml() {
     let dir = std::env::temp_dir().join("lmu-read-results-test");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.xml"), "<RaceResults/>").unwrap();
     std::fs::write(dir.join("b.txt"), "nope").unwrap();
-    let got = super::read_results(dir.to_string_lossy().into_owned()).unwrap();
-    assert_eq!(got, vec![("a.xml".to_string(), "<RaceResults/>".to_string())]);
-    assert!(super::read_results("/does/not/exist".into()).is_err());
+    let read = |known| super::read_results(dir.to_string_lossy().into_owned(), known).unwrap();
+    let got = read(HashMap::new());
+    let stamp = got[0].1.clone();
+    assert_eq!(got, vec![("a.xml".to_string(), stamp.clone(), Some("<RaceResults/>".to_string()))]);
+
+    let known = HashMap::from([("a.xml".to_string(), stamp.clone())]);
+    assert_eq!(read(known.clone()), vec![("a.xml".to_string(), stamp, None)]);
+    std::fs::write(dir.join("a.xml"), "<RaceResults></RaceResults>").unwrap();
+    assert_eq!(read(known)[0].2.as_deref(), Some("<RaceResults></RaceResults>"));
+
+    assert!(super::read_results("/does/not/exist".into(), HashMap::new()).is_err());
   }
 
   #[test]

@@ -11,7 +11,7 @@ export function AppCrashed({ offerClear = true }: { offerClear?: boolean }) {
         <h1 className="font-racing text-lg font-bold text-white tracking-wider">SOMETHING WENT WRONG</h1>
         <p className="text-sm text-racing-muted">
           {offerClear
-            ? 'The app couldn\'t show your data. Clearing it usually fixes this: that removes the cached results, filters, excluded sessions, profile and settings — session notes and the theme are kept.'
+            ? 'The app couldn\'t show your data. Clearing it usually fixes this: that removes the cached results, filters, profile and settings. Session notes, excluded sessions and the theme are kept.'
             : 'The overlay couldn\'t show your data. Reload it, or fix the data in the main window.'}
         </p>
         <div className="flex flex-wrap justify-center gap-3">

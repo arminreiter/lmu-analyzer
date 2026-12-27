@@ -1,9 +1,10 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useContext } from 'react';
 import { Download } from 'lucide-react';
 import { useClickOutside } from '../lib/useClickOutside';
-import * as XLSX from 'xlsx';
 import type { Column } from './SortableTable';
-import { downloadBlob } from '../lib/download';
+import { downloadBlob, csvCell } from '../lib/download';
+import { errorMessage } from '../lib/formatting';
+import { NotifyContext } from '../lib/sessionMenu';
 
 interface ExportButtonProps<T> {
   columns: Column<T>[];
@@ -33,18 +34,9 @@ function buildRows<T>(columns: Column<T>[], data: T[]): Record<string, string | 
 }
 
 function exportCSV<T>(columns: Column<T>[], data: T[], filename: string) {
-  const headers = columns.map(c => c.label);
+  const headers = columns.map(c => csvCell(c.label));
   const rows = data.map((row, i) =>
-    columns.map(col => {
-      const val = getCellValue(col, row, i);
-      if (val === null || val === undefined) return '';
-      const str = String(val);
-      // Escape CSV values containing commas, quotes, or newlines
-      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
-      return str;
-    }).join(',')
+    columns.map(col => csvCell(getCellValue(col, row, i))).join(',')
   );
   const csv = [headers.join(','), ...rows].join('\n');
   download(csv, `${filename}.csv`, 'text/csv;charset=utf-8;');
@@ -56,7 +48,8 @@ function exportJSON<T>(columns: Column<T>[], data: T[], filename: string) {
   download(json, `${filename}.json`, 'application/json;charset=utf-8;');
 }
 
-function exportXLSX<T>(columns: Column<T>[], data: T[], filename: string) {
+async function exportXLSX<T>(columns: Column<T>[], data: T[], filename: string) {
+  const XLSX = await import('xlsx'); // large, so only loaded when someone exports
   const rows = buildRows(columns, data);
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -81,13 +74,14 @@ export function ExportButton<T>({ columns, data, filename: rawFilename }: Export
   const ref = useRef<HTMLDivElement>(null);
   const closeDropdown = useCallback(() => setOpen(false), []);
   useClickOutside(ref, closeDropdown);
+  const notify = useContext(NotifyContext);
 
   const handleExport = (format: ExportFormat) => {
     setOpen(false);
     switch (format) {
       case 'csv': exportCSV(columns, data, filename); break;
       case 'json': exportJSON(columns, data, filename); break;
-      case 'xlsx': exportXLSX(columns, data, filename); break;
+      case 'xlsx': exportXLSX(columns, data, filename).catch(e => notify(`Export failed: ${errorMessage(e)}`)); break;
     }
   };
 

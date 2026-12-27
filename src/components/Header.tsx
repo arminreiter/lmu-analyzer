@@ -1,7 +1,6 @@
 import { FolderOpen, User, Layers, RefreshCw, Gauge, Download, Sun, Moon, Bell, BellOff } from 'lucide-react';
 import { SearchableMultiSelect } from './SearchableMultiSelect';
 import type { DriverSummary, CarClass } from '../lib/types';
-import { CLASS_SPEED_ORDER } from '../lib/analytics';
 import { getClassColor } from '../lib/formatting';
 import { useInstallPrompt } from '../lib/useInstallPrompt';
 import { isTauri } from '@tauri-apps/api/core';
@@ -11,6 +10,7 @@ interface HeaderProps {
   drivers: DriverSummary[];
   playerDrivers: string[];
   onDriverChange: (names: string[]) => void;
+  classes: CarClass[];
   selectedClasses: CarClass[];
   onClassChange: (classes: CarClass[]) => void;
   onReload: () => void;
@@ -41,7 +41,7 @@ const VIEWS = [
   { id: 'about', label: 'About' },
 ];
 
-export function Header({ selectedDrivers, drivers, playerDrivers, onDriverChange, selectedClasses, onClassChange, onReload, onRefresh, refreshing, activeView, onViewChange, racePaceEnabled, onToggleRacePace, notificationsEnabled, onToggleNotifications, theme, onToggleTheme }: HeaderProps) {
+export function Header({ selectedDrivers, drivers, playerDrivers, onDriverChange, classes, selectedClasses, onClassChange, onReload, onRefresh, refreshing, activeView, onViewChange, racePaceEnabled, onToggleRacePace, notificationsEnabled, onToggleNotifications, theme, onToggleTheme }: HeaderProps) {
   const { canInstall, install } = useInstallPrompt();
   const driverOptions = drivers.map(d => ({
     value: d.name,
@@ -50,7 +50,7 @@ export function Header({ selectedDrivers, drivers, playerDrivers, onDriverChange
     detail: `${d.sessionCount}s / ${d.totalLaps}L`,
   }));
 
-  const classOptions = CLASS_SPEED_ORDER.map(c => ({
+  const classOptions = classes.map(c => ({
     value: c,
     label: c,
     badge: <span className="w-2 h-2 rounded-sm shrink-0" style={{ background: getClassColor(c) }} />,

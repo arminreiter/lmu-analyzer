@@ -318,10 +318,11 @@ export async function loadFolder(dir: ResultsFolder): Promise<ParseResult> {
 
   if (typeof dir === 'string') {
     // Tauri: Rust reads the folder (webview has no FS Access API)
-    for (const [name, text] of await invoke<[string, string][]>('read_results', { dir })) {
+    const known = Object.fromEntries([...parseCache].map(([name, { stamp }]) => [name, stamp]));
+    for (const [name, stamp, text] of await invoke<[string, string, string | null][]>('read_results', { dir, known })) {
       try {
-        // ponytail: Rust still ships every file's text; stamp by length since there's no mtime here
-        files.push(await parseCached(name, String(text.length), async () => text));
+        // No text: unchanged since we parsed it
+        files.push(text === null ? parseCache.get(name)!.file : await parseCached(name, stamp, async () => text));
       } catch (e) {
         console.warn(`Failed to parse ${name}:`, e);
         failedFiles.push(name);

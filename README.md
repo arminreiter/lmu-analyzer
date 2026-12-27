@@ -15,9 +15,9 @@ A web-based race data analysis tool for [Le Mans Ultimate](https://www.lemansult
 - **Data Export** — Export any table as CSV or XLSX
 - **PWA Support** — Install as a standalone app on desktop or mobile
 
-Supports all Le Mans Ultimate car classes: Hypercar, GT3, GTE, and LMP3.
+Supports all Le Mans Ultimate car classes: Hypercar, LMP2 (WEC and ELMS), LMP3, GTE, and GT3.
 
-All data stays in your browser — zero server communication. Parsed data is cached in IndexedDB for instant reload.
+Your race data stays in your browser and is never uploaded. The only outside data loaded is ohne_speed's benchmark times, from Google Sheets. Parsed data is cached in IndexedDB for instant reload.
 
 ## Tech Stack
 
@@ -25,10 +25,9 @@ All data stays in your browser — zero server communication. Parsed data is cac
 - Vite 8
 - Tailwind CSS v4
 - Recharts (charts)
-- Motion (animations)
 - xlsx (data export)
 - Lucide React (icons)
-- PWA with auto-updating service worker
+- PWA with offline support and an update prompt
 
 ## Getting Started
 

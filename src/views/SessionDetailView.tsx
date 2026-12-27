@@ -9,7 +9,7 @@ import { SessionLink } from '../components/SessionLink';
 import { trackLabel } from '../lib/racepace';
 import { getTireWearPerLap, getTopSpeed, isDnf, isDriverIncident, isOnline, isValidLap, lapTimeStats, MAX_INT32_SENTINEL, sessionKey } from '../lib/analytics';
 import { formatFinishStatus, formatLapTime, formatSector, formatSpeed, formatEventTime, getChartTooltipStyle, getConsistencyColor, getSessionTypeStyle, CHART_AXIS_TICK, CHART_GRID_STROKE } from '../lib/formatting';
-import { getStints, getClassGaps, usagePerLap, carDriverChanges, hasReliableDrivers, type Stint } from '../lib/stints';
+import { getStints, getClassGaps, usagePerLap, carDriverChanges, carDrivers, hasReliableDrivers, type Stint } from '../lib/stints';
 import { useSessionMenu, type SessionRef } from '../lib/sessionMenu';
 import { useSessionNotes, allTags } from '../lib/sessionNotes';
 import { SessionNotesCard } from '../components/SessionNotesCard';
@@ -69,17 +69,19 @@ export const SessionDetailView = memo(function SessionDetailView({ file, session
 
   const validLaps = useMemo(() => driver.laps.filter(isValidLap), [driver.laps]);
 
+  // Shared cars: events are logged under whoever was driving, so show the whole crew's
+  const crew = useMemo(() => carDrivers(session, driver), [session, driver]);
   const driverIncidents = useMemo(() =>
-    session.incidents.filter(i => isDriverIncident(i, driver.name)),
-    [session.incidents, driver.name]
+    session.incidents.filter(i => isDriverIncident(i, crew)),
+    [session.incidents, crew]
   );
   const driverPenalties = useMemo(() =>
-    session.penalties.filter(p => p.driver === driver.name),
-    [session.penalties, driver.name]
+    session.penalties.filter(p => crew.has(p.driver)),
+    [session.penalties, crew]
   );
   const driverTrackLimits = useMemo(() =>
-    session.trackLimits.filter(tl => tl.driver === driver.name),
-    [session.trackLimits, driver.name]
+    session.trackLimits.filter(tl => crew.has(tl.driver)),
+    [session.trackLimits, crew]
   );
 
   // Consistency stats
@@ -116,8 +118,9 @@ export const SessionDetailView = memo(function SessionDetailView({ file, session
       if (session.type === 'Race') return a.position - b.position;
       return (a.bestLapTime ?? Infinity) - (b.bestLapTime ?? Infinity);
     });
-    return sorted.map((d): StandingRow => ({
+    return sorted.map((d, i): StandingRow => ({
       ...d,
+      rank: session.type === 'Race' && d.position > 0 ? d.position : i + 1,
       driverTopSpeed: getTopSpeed(d.laps),
       wearPerLap: getTireWearPerLap(d.laps),
     }));
@@ -227,8 +230,8 @@ export const SessionDetailView = memo(function SessionDetailView({ file, session
       {activeTab === 'charts' && <ChartsTab driver={driver} session={session} validLaps={validLaps} />}
       {activeTab === 'tyres' && <TyreWearTab driver={driver} />}
       {activeTab === 'incidents' && <IncidentsTab incidents={driverIncidents} />}
-      {activeTab === 'penalties' && <PenaltiesTab penalties={driverPenalties} />}
-      {activeTab === 'tracklimits' && <TrackLimitsTab trackLimits={driverTrackLimits} />}
+      {activeTab === 'penalties' && <PenaltiesTab penalties={driverPenalties} showDriver={crew.size > 1} />}
+      {activeTab === 'tracklimits' && <TrackLimitsTab trackLimits={driverTrackLimits} showDriver={crew.size > 1} />}
       {activeTab === 'sectors' && <SectorBestsTab session={session} driver={driver} />}
       {activeTab === 'chat' && <ChatTab chat={session.chat ?? []} driver={driver} />}
     </div>
@@ -243,7 +246,7 @@ interface StatsData {
   avgFuelPerLap: number | null;
 }
 
-type StandingRow = DriverResult & { driverTopSpeed: number | null; wearPerLap: number | null };
+type StandingRow = DriverResult & { rank: number; driverTopSpeed: number | null; wearPerLap: number | null };
 
 function DriverSessionCards({ file, session, driver, stats }: {
   file: RaceFile; session: SessionData; driver: DriverResult; stats: StatsData | null;
@@ -337,12 +340,11 @@ function StandingsTab({ file, session, driver, standings, onNavigate, lapRef }: 
   lapRef: (driverName: string, lapTime: number | null) => SessionRef;
 }) {
   const sessionMenu = useSessionMenu();
-  // Find current driver index in standings
-  const driverIdx = standings.findIndex(d => d.name === driver.name);
+  const ownRow = standings.find(d => d.name === driver.name);
 
-  const standingsColumns: Column<StandingRow>[] = useMemo(() => [
-    { key: 'pos', label: 'Pos', width: '50px', sortValue: r => session.type === 'Race' ? r.position : (r.bestLapTime ?? Infinity),
-      render: (_r: DriverResult, i: number) => <span className={`font-bold ${i === 0 ? 'text-racing-gold' : i <= 2 ? 'text-racing-orange' : 'text-racing-muted'}`}>{i + 1}</span> },
+  const standingsColumns = useMemo<Column<StandingRow>[]>(() => [
+    { key: 'pos', label: 'Pos', width: '50px', sortValue: r => r.rank,
+      render: r => <span className={`font-bold ${r.rank === 1 ? 'text-racing-gold' : r.rank <= 3 ? 'text-racing-orange' : 'text-racing-muted'}`}>{r.rank}</span> },
     { key: 'name', label: 'Driver', width: '15%', sortValue: r => r.name,
       render: r => {
         const cls = `truncate block text-left ${r.name === driver.name ? 'text-racing-green font-bold' : 'text-white'}`;
@@ -378,7 +380,7 @@ function StandingsTab({ file, session, driver, standings, onNavigate, lapRef }: 
       <DataCardHeader title={session.type === 'Race' ? 'RACE STANDINGS' : 'SESSION STANDINGS'}>
         <span className="ml-auto text-[10px] font-mono text-racing-muted/50">
           {session.drivers.length} drivers
-          {driverIdx >= 0 && ` · You: P${driverIdx + 1}`}
+          {ownRow && ` · You: P${ownRow.rank}`}
         </span>
         <ExportButton columns={standingsColumns} data={standings} filename={`lmu-standings-${file.trackCourse}-${session.type}`} />
       </DataCardHeader>
@@ -816,7 +818,7 @@ function IncidentsTab({ incidents }: { incidents: SessionDetailViewProps['sessio
 
 // ── Penalties Tab ────────────────────────────────────────────────────────────
 
-function PenaltiesTab({ penalties }: { penalties: SessionDetailViewProps['session']['penalties'] }) {
+function PenaltiesTab({ penalties, showDriver }: { penalties: SessionDetailViewProps['session']['penalties']; showDriver: boolean }) {
   if (penalties.length === 0) {
     return (
       <div className="text-center py-12 text-racing-muted">
@@ -829,6 +831,8 @@ function PenaltiesTab({ penalties }: { penalties: SessionDetailViewProps['sessio
   const columns: Column<typeof penalties[0]>[] = [
     { key: 'time', label: 'Time', width: '120px', mono: true, sortValue: r => r.time,
       render: r => <span className="text-racing-muted">{formatEventTime(r.time)}</span> },
+    ...(showDriver ? [{ key: 'driver', label: 'Driver', width: '150px', sortValue: (r: typeof penalties[0]) => r.driver,
+      render: (r: typeof penalties[0]) => <span className="text-white truncate block">{r.driver}</span> }] : []),
     { key: 'type', label: 'Type', width: '130px', sortValue: r => r.type,
       render: r => <span className="text-racing-red font-bold">{r.type}</span> },
     { key: 'reason', label: 'Reason', width: '120px', sortValue: r => r.reason,
@@ -850,7 +854,7 @@ function PenaltiesTab({ penalties }: { penalties: SessionDetailViewProps['sessio
 
 // ── Track Limits Tab ─────────────────────────────────────────────────────────
 
-function TrackLimitsTab({ trackLimits }: { trackLimits: SessionDetailViewProps['session']['trackLimits'] }) {
+function TrackLimitsTab({ trackLimits, showDriver }: { trackLimits: SessionDetailViewProps['session']['trackLimits']; showDriver: boolean }) {
   if (trackLimits.length === 0) {
     return (
       <div className="text-center py-12 text-racing-muted">
@@ -863,6 +867,8 @@ function TrackLimitsTab({ trackLimits }: { trackLimits: SessionDetailViewProps['
   const columns: Column<typeof trackLimits[0]>[] = [
     { key: 'time', label: 'Time', width: '120px', mono: true, sortValue: r => r.time,
       render: r => <span className="text-racing-muted">{formatEventTime(r.time)}</span> },
+    ...(showDriver ? [{ key: 'driver', label: 'Driver', width: '150px', sortValue: (r: typeof trackLimits[0]) => r.driver,
+      render: (r: typeof trackLimits[0]) => <span className="text-white truncate block">{r.driver}</span> }] : []),
     { key: 'lap', label: 'Lap', align: 'right', width: '60px', sortValue: r => r.lap,
       render: r => <span className="text-white">{r.lap}</span> },
     { key: 'warning', label: 'Warning Pts', align: 'right', width: '90px', mono: true, sortValue: r => r.warningPoints,

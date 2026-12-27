@@ -90,15 +90,6 @@ export function toSectors(cum1: number | null, cum2: number | null, lap: number 
   return [cum1, cum1 !== null && cum2 !== null ? cum2 - cum1 : null, cum2 !== null && lap !== null ? lap - cum2 : null];
 }
 
-/** Gap of the running lap to `ref` at the last completed sector */
-export function liveDelta(current: { s1: number | null; s2: number | null }, ref: Reference, shape: Reference | null): number | null {
-  const splits = refSplits(ref, shape);
-  if (!splits) return null;
-  if (current.s2 !== null) return current.s2 - splits[1];
-  if (current.s1 !== null) return current.s1 - splits[0];
-  return null;
-}
-
 /**
  * Whether the running lap still counts. rF2 semantics: 2 / "…AND_TIME" = lap and time count.
  * ponytail: LMU's exact flag spelling is unverified — a missing flag is treated as valid.

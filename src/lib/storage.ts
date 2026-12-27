@@ -176,7 +176,7 @@ export function clearProfileAvatar() {
 // Only the theme (pure UI preference) and session notes (hand-written, keyed by result file
 // name so they reattach on re-import) survive a data reload; everything else —
 // files, filters, profile, benchmarks toggle, track-mode selection — is wiped.
-const KEEP_ON_CLEAR: ReadonlySet<string> = new Set([KEYS.theme, KEYS.sessionNotes]);
+const KEEP_ON_CLEAR: ReadonlySet<string> = new Set([KEYS.theme, KEYS.sessionNotes, KEYS.excludedSessions]);
 
 export async function clearAll() {
   Object.values(KEYS).forEach(k => { if (!KEEP_ON_CLEAR.has(k)) lsRemove(k); });

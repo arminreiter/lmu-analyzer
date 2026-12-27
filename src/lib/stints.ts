@@ -111,6 +111,12 @@ export function carDriverChanges(session: SessionData, driver: DriverResult): Dr
   return sameName.filter(c => names.has(c.oldDriver) && names.has(c.newDriver));
 }
 
+/** Everyone who drove this car. The stream logs incidents, penalties and track limits under whoever was driving */
+export function carDrivers(session: SessionData, driver: DriverResult): Set<string> {
+  const others = driver.swaps?.map(s => s.driver) ?? carDriverChanges(session, driver).flatMap(c => [c.oldDriver, c.newDriver]);
+  return new Set([driver.name, ...others]);
+}
+
 /** Whether per-stint drivers can be trusted: the car's <Swap> list, or a log that has every swap LMU counted */
 export function hasReliableDrivers(driver: DriverResult, changes: DriverChangeData[]): boolean {
   if ((driver.swaps?.length ?? 0) > 1) return true;

@@ -8,6 +8,7 @@ import { SortableTable, type Column } from '../components/SortableTable';
 import { ExportButton } from '../components/ExportButton';
 import { StatCard } from '../components/StatCard';
 import { getRaceResults, isDnf, isOnline, isRatedRace, isDriverIncident, type RaceResult } from '../lib/analytics';
+import { carDrivers } from '../lib/stints';
 import { formatLapTime, getChartTooltipStyle, CHART_AXIS_TICK, CHART_GRID_STROKE, formatFinishStatus } from '../lib/formatting';
 import { buildSessionContext } from '../lib/sessionContext';
 import { trackAlias } from '../lib/racepace';
@@ -35,11 +36,14 @@ export const RaceResultsView = memo(function RaceResultsView({ files, driverName
     if (filter === 'online') filtered = allResults.filter(r => isOnline(r.file));
     if (filter === 'rated') filtered = allResults.filter(r => isRatedRace(r.file));
     // Precompute per-row incident/penalty data once, so columns don't re-filter in sortValue/render
-    return filtered.map((r): RaceRow => ({
-      ...r,
-      incidentCount: r.session.incidents.filter(i => isDriverIncident(i, r.driver.name)).length,
-      driverPenalties: r.session.penalties.filter(p => p.driver === r.driver.name),
-    }));
+    return filtered.map((r): RaceRow => {
+      const crew = carDrivers(r.session, r.driver);
+      return {
+        ...r,
+        incidentCount: r.session.incidents.filter(i => isDriverIncident(i, crew)).length,
+        driverPenalties: r.session.penalties.filter(p => crew.has(p.driver)),
+      };
+    });
   }, [allResults, filter]);
 
   const positionData = useMemo(() => results.map((r, i) => ({

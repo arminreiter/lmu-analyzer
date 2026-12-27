@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { compress, decompress, TooLargeError } from './download';
 import { isDriverIncident } from './analytics';
+import { carDrivers } from './stints';
 import type { DriverResult, LapData, RaceFile, SessionData } from './types';
 
 // The desktop app's origin (tauri://…) means nothing to whoever receives the link
@@ -65,7 +66,7 @@ function checkCaps(payload: Payload) {
 }
 
 /**
- * One session as a URL: the shared driver's full laps and own incidents/penalties/track limits
+ * One session as a URL: the shared driver's full laps and their car's incidents/penalties/track limits
  * (all the view shows), rivals in their class as lap tuples, everyone else as standings rows only.
  * Chat is left out — it's other people's words.
  */
@@ -78,6 +79,7 @@ export async function buildShareLink(file: RaceFile, session: SessionData, drive
     }
     return { ...d, laps: [] };
   });
+  const crew = carDrivers(session, driver);
   const payload: Payload = {
     v: 1,
     driver: driver.name,
@@ -85,9 +87,9 @@ export async function buildShareLink(file: RaceFile, session: SessionData, drive
       ...session,
       drivers,
       chat: [],
-      incidents: session.incidents.filter(i => isDriverIncident(i, driver.name)),
-      penalties: session.penalties.filter(p => p.driver === driver.name),
-      trackLimits: session.trackLimits.filter(t => t.driver === driver.name),
+      incidents: session.incidents.filter(i => isDriverIncident(i, crew)),
+      penalties: session.penalties.filter(p => crew.has(p.driver)),
+      trackLimits: session.trackLimits.filter(t => crew.has(t.driver)),
     }] },
     rivals,
   };

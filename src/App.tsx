@@ -21,7 +21,7 @@ import { LiveView } from './views/LiveView';
 import { FuelCalculatorView } from './views/FuelCalculatorView';
 import { SharedSessionView } from './views/SharedSessionView';
 import { loadFolder, parseUploadedFiles } from './lib/parser';
-import { getAllDrivers, detectPlayerDrivers, filterFilesByClasses, excludeSessions, sessionKey, deduplicateSessions, CLASS_SPEED_ORDER } from './lib/analytics';
+import { getAllDrivers, detectPlayerDrivers, filterFilesByClasses, excludeSessions, sessionKey, deduplicateSessions, availableClasses, restoreClasses } from './lib/analytics';
 import { useExcludedSessions } from './lib/live';
 import { errorMessage } from './lib/formatting';
 import { parseSessionContext } from './lib/sessionContext';
@@ -49,6 +49,8 @@ const buildHash = (view: string, context: string | null) =>
 // Short summary line for files that failed to parse
 const LEGACY_CACHE_NOTICE =
   'Cached data was saved by an older app version — refresh from your folder or re-import your files for best results.';
+
+const NO_FILES_NOTICE = 'No valid XML race files found.';
 
 const failedFilesNotice = (failed: string[]) =>
   `${failed.length} file${failed.length === 1 ? '' : 's'} could not be parsed and ${failed.length === 1 ? 'was' : 'were'} skipped: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ', …' : ''}`;
@@ -119,13 +121,13 @@ function App() {
   // so callers can persist the deduplicated data instead of the raw parse.
   const applyParsedData = useCallback((rawParsed: RaceFile[], restoreFilters = false): RaceFile[] | null => {
     if (rawParsed.length === 0) {
-      setError('No valid XML race files found.');
+      setError(NO_FILES_NOTICE);
       setLoading(false);
       return null;
     }
     const parsed = deduplicateSessions(rawParsed);
     setFiles(parsed);
-    const classes = CLASS_SPEED_ORDER;
+    const classes = availableClasses(parsed);
     const allDriversList = getAllDrivers(parsed);
     setDrivers(allDriversList);
     const detected = detectPlayerDrivers(parsed);
@@ -135,9 +137,8 @@ function App() {
     if (savedFilters) {
       // Restore saved filters, but only keep values that still exist in the data
       const validDrivers = savedFilters.selectedDrivers.filter(d => allDriversList.some(dl => dl.name === d));
-      const validClasses = savedFilters.selectedClasses.filter(c => classes.includes(c));
       setSelectedDrivers(validDrivers.length > 0 ? validDrivers : detected);
-      setSelectedClasses(validClasses.length > 0 ? validClasses : classes);
+      setSelectedClasses(restoreClasses(savedFilters.selectedClasses, classes));
     } else {
       setSelectedClasses(classes);
       setSelectedDrivers(detected);
@@ -220,6 +221,8 @@ function App() {
               if (deduped) {
                 persistFiles(deduped);
                 legacyCache = false; // fresh parse replaced the stale cache
+              } else {
+                addNotice(NO_FILES_NOTICE);
               }
               if (failedFiles.length > 0) addNotice(failedFilesNotice(failedFiles));
             }
@@ -252,26 +255,26 @@ function App() {
     }
   }, [applyParsedData, persistFiles, addNotice]);
 
-  // Resolves to the refreshed dataset (null on failure) so the folder watcher can diff it
+  // Resolves to the refreshed dataset (null on failure) so the folder watcher can diff it.
+  // Failures are notices: `error` only shows on the start screen, and the old data is still up here
   const handleRefresh = useCallback(async (): Promise<RaceFile[] | null> => {
     const handle = dirHandle;
     if (!handle) return null;
     setLoading(true);
-    setError(null);
     try {
       const perm = typeof handle === 'string' ? 'granted' : await handle.requestPermission({ mode: 'read' });
       if (perm !== 'granted') {
-        setError('Permission to read folder was denied.');
-        setLoading(false);
+        addNotice('Permission to read folder was denied.');
         return null;
       }
       const { files: parsed, failedFiles } = await loadFolder(handle);
       const deduped = applyParsedData(parsed, true);
       if (deduped) persistFiles(deduped);
+      else addNotice(NO_FILES_NOTICE);
       if (failedFiles.length > 0) addNotice(failedFilesNotice(failedFiles));
       return deduped;
     } catch (e) {
-      setError(`Failed to refresh data: ${errorMessage(e)}`);
+      addNotice(`Failed to refresh data: ${errorMessage(e)}`);
       return null;
     } finally {
       setLoading(false);
@@ -315,7 +318,7 @@ function App() {
   }, [applyParsedData, addNotice]);
 
   const handleReload = useCallback(() => {
-    if (!window.confirm('This clears the cached data, filters, and your driver profile. Continue?')) return;
+    if (!window.confirm('This clears the cached data, filters, and your driver profile. Session notes and excluded sessions are kept. Continue?')) return;
     setFiles([]);
     setDrivers([]);
     setSelectedDrivers([]);
@@ -397,7 +400,7 @@ function App() {
       setSharedPayload(null);
       if (!state) return;
       isPoppingRef.current = true;
-      setActiveView(desktopOnlyFallback(state.view));
+      setActiveView(state.view === 'session' ? 'session' : restoredView(state.view));
       setViewContext(state.context);
     };
     window.addEventListener('popstate', onPop);
@@ -409,6 +412,7 @@ function App() {
     setViewContext(context ?? null);
   }, []);
 
+  const classes = useMemo(() => availableClasses(files), [files]);
   const classFiles = useMemo(
     () => filterFilesByClasses(files, selectedClasses),
     [files, selectedClasses]
@@ -426,7 +430,8 @@ function App() {
   const sessionDetail = useMemo(() => {
     if (activeView !== 'session' || !viewContext) return null;
     const { fileName, sessionIndex, driverName } = parseSessionContext(viewContext);
-    const file = classFiles.find(f => f.fileName === fileName);
+    // All classes, whatever the filter: positions and gaps only make sense in the full field
+    const file = files.find(f => f.fileName === fileName);
     if (!file) return null;
     const session = file.sessions.find(s => s.sessionIndex === sessionIndex);
     if (!session) return null;
@@ -435,7 +440,7 @@ function App() {
       : session.drivers.find(d => selectedDrivers.includes(d.name));
     if (!driver) return null;
     return { file, session, driver };
-  }, [activeView, viewContext, classFiles, selectedDrivers]);
+  }, [activeView, viewContext, files, selectedDrivers]);
 
   const handleSessionBack = useCallback(() => {
     window.history.back();
@@ -511,6 +516,7 @@ function App() {
         drivers={drivers}
         playerDrivers={playerDrivers}
         onDriverChange={setSelectedDrivers}
+        classes={classes}
         selectedClasses={selectedClasses}
         onClassChange={setSelectedClasses}
         onReload={handleReload}
@@ -545,6 +551,16 @@ function App() {
               <SessionDetailView file={sessionDetail.file} session={sessionDetail.session} driver={sessionDetail.driver} onBack={handleSessionBack} onNavigate={navigateTo} playerNames={selectedDrivers}
                 excluded={excludedIds.has(sessionKey(sessionDetail.file.fileName, sessionDetail.session.sessionIndex))}
                 onToggleExcluded={() => toggleExcluded(sessionKey(sessionDetail.file.fileName, sessionDetail.session.sessionIndex))} />
+            )}
+            {activeView === 'session' && !sessionDetail && (
+              <div className="text-center py-20 text-racing-muted">
+                <p className="text-lg">Session not found</p>
+                <p className="text-sm mt-1">It isn't in the loaded results, or none of the selected drivers took part.</p>
+                <button onClick={() => navigateTo('sessions')}
+                  className="mt-4 px-4 py-2 rounded-lg text-xs font-medium border border-racing-border hover:text-white transition-colors cursor-pointer">
+                  Back to sessions
+                </button>
+              </div>
             )}
             {activeView === 'tracks' && <TracksView files={filteredFiles} driverNames={selectedDrivers} initialTrack={viewContext} onNavigate={navigateTo} />}
             {activeView === 'cars' && <CarsView files={filteredFiles} driverNames={selectedDrivers} initialCar={viewContext} onNavigate={navigateTo} />}
